@@ -14,7 +14,6 @@ import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { UploadCloud, FileSpreadsheet, CheckCircle2, AlertCircle, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MOCK_UPLOAD_RESULT } from '@/lib/mock-data'
 import type { UploadResult } from '@/lib/types'
 
 type UploadState = 'idle' | 'dragging' | 'uploading' | 'done' | 'error'
@@ -45,37 +44,53 @@ export function UploadModal({ open, onOpenChange, onSuccess }: UploadModalProps)
     }, 300)
   }
 
-  function simulateUpload(file: File) {
+  async function uploadFile(file: File) {
     if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.csv')) {
       setError('Only .xlsx or .csv files are supported.')
       setState('error')
       return
     }
+
     setFileName(file.name)
     setError(null)
     setState('uploading')
     setProgress(0)
 
+    // Animate progress bar while the real request is in-flight
     let p = 0
     const interval = setInterval(() => {
-      p += Math.random() * 18 + 5
-      if (p >= 100) {
-        p = 100
-        clearInterval(interval)
-        setProgress(100)
-        setTimeout(() => {
-          setResult(MOCK_UPLOAD_RESULT)
-          setState('done')
-          onSuccess?.(MOCK_UPLOAD_RESULT)
-        }, 300)
+      p = Math.min(p + Math.random() * 12 + 4, 90)
+      setProgress(p)
+    }, 200)
+
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      const res = await fetch('/api/upload', { method: 'POST', body: formData })
+
+      clearInterval(interval)
+      setProgress(100)
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body?.error ?? `Server error ${res.status}`)
       }
-      setProgress(Math.min(p, 100))
-    }, 180)
+
+      const uploadResult: UploadResult = await res.json()
+      setResult(uploadResult)
+      setState('done')
+      onSuccess?.(uploadResult)
+    } catch (err) {
+      clearInterval(interval)
+      setError(err instanceof Error ? err.message : 'Upload failed. Please try again.')
+      setState('error')
+    }
   }
 
   function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return
-    simulateUpload(files[0])
+    uploadFile(files[0])
   }
 
   const onDrop = useCallback((e: React.DragEvent) => {

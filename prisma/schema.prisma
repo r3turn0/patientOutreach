@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Patient {
+  id                String         @id @default(uuid())
+  scfhpMemberId     String
+  firstName         String
+  lastName          String
+  phoneE164         String?
+  preferredLanguage String?
+  lineType          LineType?
+  numberValid       Boolean?
+  contactability    Contactability @default(unreachable)
+  status            PatientStatus  @default(pending_validation)
+  optedOut          Boolean        @default(false)
+  uploadBatchId     String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  messages      Message[]
+  auditEvents   AuditEvent[]
+  statusHistory StatusHistoryEvent[]
+}
+
+model Message {
+  id             String    @id @default(uuid())
+  patientId      String
+  direction      Direction
+  body           String
+  twilioSid      String?
+  deliveryStatus String?
+  createdAt      DateTime  @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+model StatusHistoryEvent {
+  id        String   @id @default(uuid())
+  patientId String
+  status    String
+  timestamp DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  patientId  String?
+  actor      String
+  action     String
+  detailJson Json
+  createdAt  DateTime @default(now())
+
+  patient Patient? @relation(fields: [patientId], references: [id])
+}
+
+enum LineType {
+  mobile
+  landline
+  voip
+  unknown
+}
+
+enum Contactability {
+  sms
+  voice_only
+  unreachable
+}
+
+enum PatientStatus {
+  pending_validation
+  validating
+  ready_sms
+  voice_only
+  unreachable
+  sms_sent
+  sms_delivered
+  sms_failed
+  awaiting_reply
+  followup_sent
+  no_response
+  replied
+  opted_out
+}
+
+enum Direction {
+  in
+  out
+}
